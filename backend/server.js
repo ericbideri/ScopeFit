@@ -98,17 +98,34 @@ app.post("/extract", auth.requireAuth, async (req, res) => {
 });
 
 // ─────────────── SCORE ───────────────
-// Accepts { rubric_id | rubric, draft }. Returns a reconciled score. Counts as one usage unit.
+// Accepts { rubric_id | rubric, draft } OR an uploaded draft file
+// { draftFileBase64, mimetype, filename }. Returns a reconciled score.
+// A scored draft that hasn't changed is served from cache with no Claude call (Option 1).
 app.post("/score", auth.requireAuth, async (req, res) => {
-  const quota = auth.checkQuota(req.user);
-  if (!quota.allowed)
-    return res.status(429).json({ error: "Daily limit reached. Upgrade to Pro for more.", usage: quota });
-
   try {
-    const { rubric_id, rubric: rubricInline, draft } = req.body || {};
-    if (!draft || !draft.trim())
-      return res.status(400).json({ error: "Provide a draft to score." });
+    const {
+      rubric_id, rubric: rubricInline, draft: draftInline,
+      draftFileBase64, mimetype, filename,
+    } = req.body || {};
 
+    // 1. Resolve the draft text: either pasted text or an uploaded file.
+    let draft = draftInline;
+    if ((!draft || !draft.trim()) && draftFileBase64) {
+      const buffer = Buffer.from(draftFileBase64, "base64");
+      draft = await ingest.fromBuffer(buffer, mimetype || "", filename || "");
+    }
+    if (!draft || !draft.trim())
+      return res.status(400).json({ error: "Provide a draft, by pasting text or uploading a file." });
+
+    // Length guard: cap and tell the client if we truncated a very long draft.
+    const MAX = 60000;
+    let truncated = false;
+    if (draft.length > MAX) {
+      draft = draft.slice(0, MAX);
+      truncated = true;
+    }
+
+    // 2. Resolve the rubric (inline or from cache).
     let rubric = rubricInline;
     if (!rubric && rubric_id) {
       const row = db.prepare("SELECT rubric_json FROM rubrics WHERE id = ?").get(rubric_id);
@@ -117,15 +134,68 @@ app.post("/score", auth.requireAuth, async (req, res) => {
     }
     if (!rubric) return res.status(400).json({ error: "Provide a rubric_id or rubric." });
 
+    // 3. Option 1 — no-change guard. If we've already scored this exact rubric+draft,
+    //    return the cached result instantly. No Claude call, no quota consumed.
+    const cacheKey = crypto
+      .createHash("sha256")
+      .update(JSON.stringify(rubric) + "\u0000" + draft)
+      .digest("hex");
+    const cached = db.prepare("SELECT result_json FROM score_cache WHERE cache_key = ?").get(cacheKey);
+    if (cached) {
+      db.prepare("INSERT INTO score_events (user_id, rubric_id, cache_hit) VALUES (?, ?, 1)")
+        .run(req.user.id, rubric_id || null);
+      return res.json({
+        result: JSON.parse(cached.result_json),
+        usage: auth.checkQuota(req.user),
+        cached: true,
+        truncated,
+      });
+    }
+
+    // 4. Not cached — check quota before spending a Claude call.
+    const quota = auth.checkQuota(req.user);
+    if (!quota.allowed)
+      return res.status(429).json({ error: "Daily limit reached. Upgrade to Pro for more.", usage: quota });
+
     const raw = await scoreDraft(rubric, draft);
     const result = reconcile(raw, rubric, draft);
 
+    // Cache the result and log the event.
+    db.prepare(
+      `INSERT INTO score_cache (cache_key, user_id, result_json) VALUES (?, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET result_json = excluded.result_json`
+    ).run(cacheKey, req.user.id, JSON.stringify(result));
+    db.prepare("INSERT INTO score_events (user_id, rubric_id, cache_hit) VALUES (?, ?, 0)")
+      .run(req.user.id, rubric_id || null);
+
     auth.consumeQuota(req.user);
-    res.json({ result, usage: auth.checkQuota(req.user) });
+    res.json({ result, usage: auth.checkQuota(req.user), cached: false, truncated });
   } catch (e) {
     console.error("score error:", e.message);
     res.status(500).json({ error: "Scoring failed. Please try again." });
   }
+});
+
+// ─────────────── METRICS (simple, for you) ───────────────
+// Visit /metrics in a browser while signed in via a token, or check the DB directly.
+// Shows total scores, cache hits, and average re-scores per rubric — the number that
+// tells you whether diff-based scoring (Option 2) is worth building.
+app.get("/metrics", auth.requireAuth, (req, res) => {
+  const total = db.prepare("SELECT COUNT(*) c FROM score_events").get().c;
+  const hits = db.prepare("SELECT COUNT(*) c FROM score_events WHERE cache_hit = 1").get().c;
+  const byRubric = db
+    .prepare("SELECT rubric_id, COUNT(*) c FROM score_events WHERE rubric_id IS NOT NULL GROUP BY rubric_id")
+    .all();
+  const avgRescores = byRubric.length
+    ? byRubric.reduce((a, r) => a + r.c, 0) / byRubric.length
+    : 0;
+  res.json({
+    total_score_requests: total,
+    cache_hits: hits,
+    claude_calls: total - hits,
+    distinct_rubrics_scored: byRubric.length,
+    avg_scores_per_rubric: Number(avgRescores.toFixed(2)),
+  });
 });
 
 // ─────────────── LEMON SQUEEZY WEBHOOK ───────────────

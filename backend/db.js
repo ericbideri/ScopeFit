@@ -40,6 +40,27 @@ db.exec(`
     created_at  TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id)
   );
+
+  -- Option 1: no-change guard. Caches the last score for a given rubric+draft
+  -- combination, so scoring an unchanged draft returns instantly with no Claude call.
+  CREATE TABLE IF NOT EXISTS score_cache (
+    cache_key   TEXT PRIMARY KEY,                  -- hash of rubric + draft
+    user_id     INTEGER NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+
+  -- Lightweight metrics so you can see how often people actually re-score.
+  -- One row per scoring event: whether it was a fresh Claude call or a cache hit.
+  CREATE TABLE IF NOT EXISTS score_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL,
+    rubric_id  TEXT,
+    cache_hit  INTEGER NOT NULL DEFAULT 0,         -- 1 if served from cache (no Claude call)
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
 `);
 
 console.log("ScopeFit database ready at", DB_PATH);
