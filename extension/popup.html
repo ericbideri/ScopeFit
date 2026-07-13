@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="popup.css" />
+  <title>ScopeFit</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <span class="brand-name">ScopeFit</span>
+    </div>
+    <div class="topbar-right">
+      <span id="plan-badge" class="badge hidden">Free</span>
+      <button id="signout-btn" class="link-btn hidden">Sign out</button>
+    </div>
+  </header>
+
+  <main id="app">
+
+    <!-- ── AUTH ── -->
+    <section id="auth-screen" class="screen">
+      <h1 class="h1">Know where your draft falls short</h1>
+      <p class="sub">Before you submit, score your proposal, essay, or application against the guide you were given.</p>
+      <div class="field">
+        <label>Email</label>
+        <input id="auth-email" type="email" placeholder="you@example.com" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input id="auth-password" type="password" placeholder="8+ characters" />
+      </div>
+      <div id="auth-error" class="error hidden"></div>
+      <button id="login-btn" class="btn primary">Sign in</button>
+      <button id="signup-btn" class="btn ghost">Create account</button>
+    </section>
+
+    <!-- ── STEP 1: LOAD THE GUIDE ── -->
+    <section id="guide-screen" class="screen hidden">
+      <div class="stepline"><span class="step active">1 Guide</span><span class="step">2 Confirm</span><span class="step">3 Draft</span></div>
+      <h2 class="h2">Load the guiding document</h2>
+      <p class="hint">Paste a link, paste the text, or upload a file (PDF, DOCX, TXT).</p>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="url">Link</button>
+        <button class="tab" data-tab="text">Text</button>
+        <button class="tab" data-tab="file">File</button>
+      </div>
+
+      <div id="tab-url" class="tabpane">
+        <input id="guide-url" type="url" placeholder="https://…/request-for-proposals" />
+      </div>
+      <div id="tab-text" class="tabpane hidden">
+        <textarea id="guide-text" rows="7" placeholder="Paste the RFP, EOI, guidelines, or brief here…"></textarea>
+        <button id="grab-selection" class="link-btn">Use text selected on this page</button>
+      </div>
+      <div id="tab-file" class="tabpane hidden">
+        <input id="guide-file" type="file" accept=".pdf,.docx,.txt" />
+      </div>
+
+      <div id="guide-error" class="error hidden"></div>
+      <button id="extract-btn" class="btn primary">Extract rubric</button>
+    </section>
+
+    <!-- ── STEP 2: CONFIRM & EDIT RUBRIC ── -->
+    <section id="rubric-screen" class="screen hidden">
+      <div class="stepline"><span class="step done">1 Guide</span><span class="step active">2 Confirm</span><span class="step">3 Draft</span></div>
+      <h2 class="h2">Confirm the rubric</h2>
+      <p class="hint">ScopeFit read this from your guide. Edit anything before scoring — this is your safety net.</p>
+      <div id="rubric-confidence" class="notice hidden"></div>
+
+      <div class="rubric-block">
+        <h3 class="h3">Must-haves <span class="tag red">disqualifying if missing</span></h3>
+        <div id="hard-list"></div>
+      </div>
+
+      <div class="rubric-block">
+        <h3 class="h3">Scored criteria</h3>
+        <div id="scored-list"></div>
+      </div>
+
+      <div class="rowbtns">
+        <button id="back-to-guide" class="btn ghost">Back</button>
+        <button id="rubric-continue" class="btn primary">Looks right — continue</button>
+      </div>
+    </section>
+
+    <!-- ── STEP 3: DRAFT + SCORE ── -->
+    <section id="draft-screen" class="screen hidden">
+      <div class="stepline"><span class="step done">1 Guide</span><span class="step done">2 Confirm</span><span class="step active">3 Draft</span></div>
+      <h2 class="h2">Paste your draft</h2>
+      <p class="hint">Score as often as you like — watch the number climb as you revise.</p>
+      <textarea id="draft-text" rows="9" placeholder="Paste your working draft here…"></textarea>
+      <button id="grab-draft-selection" class="link-btn">Use text selected on this page</button>
+      <div id="draft-error" class="error hidden"></div>
+      <div class="rowbtns">
+        <button id="back-to-rubric" class="btn ghost">Back</button>
+        <button id="score-btn" class="btn primary">Check alignment</button>
+      </div>
+    </section>
+
+    <!-- ── RESULTS ── -->
+    <section id="results-screen" class="screen hidden">
+      <div class="score-hero">
+        <div id="score-ring" class="score-ring">
+          <span id="score-number">0</span><span class="score-pct">%</span>
+        </div>
+        <div class="score-meta">
+          <div id="score-delta" class="delta hidden"></div>
+          <p id="verdict" class="verdict"></p>
+        </div>
+      </div>
+
+      <div id="dq-block" class="dq-block hidden">
+        <h3 class="h3 danger">Fix these or you'll be disqualified</h3>
+        <div id="dq-list"></div>
+      </div>
+
+      <div id="priorities-block" class="priorities hidden">
+        <h3 class="h3">Do these first</h3>
+        <ol id="priorities-list"></ol>
+      </div>
+
+      <div class="constraint" id="constraint-line"></div>
+
+      <h3 class="h3">Every criterion</h3>
+      <div id="criteria-list"></div>
+
+      <div class="rowbtns">
+        <button id="rescore-btn" class="btn primary">Revise &amp; re-check</button>
+        <button id="new-guide-btn" class="btn ghost">New guide</button>
+      </div>
+    </section>
+
+    <!-- ── UPGRADE PROMPT ── -->
+    <section id="upgrade-screen" class="screen hidden">
+      <h2 class="h2">You've hit today's free limit</h2>
+      <p class="sub">Upgrade to Pro for effectively unlimited checks and revisions.</p>
+      <button id="upgrade-btn" class="btn primary">Upgrade to Pro</button>
+      <button id="upgrade-back" class="btn ghost">Back</button>
+    </section>
+
+  </main>
+
+  <div id="loading" class="loading hidden">
+    <div class="spinner"></div>
+    <span id="loading-text">Working…</span>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

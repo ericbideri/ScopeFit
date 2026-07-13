@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ScopeFit — Where does your draft fall short?</title>
+<meta name="description" content="ScopeFit reads the guidelines you were given and marks up your draft against them — every gap that gets proposals rejected, flagged before you submit." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,900&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --ink:#16130E;
+    --paper:#FBF9F4;
+    --red:#D6314A;
+    --red-wash:#FBE9EC;
+    --green:#2E7D5B;
+    --green-wash:#E6F0EA;
+    --slate:#5C5646;
+    --line:#E4DFD3;
+    --line-strong:#CFC8B7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Inter",system-ui,sans-serif;
+    background:var(--paper);color:var(--ink);
+    line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 32px}
+
+  /* ── top bar ── */
+  header{border-bottom:1px solid var(--line-strong)}
+  .bar{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+  .mark{display:flex;align-items:center;gap:11px}
+  .mark .glyph{
+    font-family:"Space Mono",monospace;font-weight:700;font-size:15px;color:var(--paper);
+    background:var(--red);width:30px;height:30px;border-radius:5px;
+    display:flex;align-items:center;justify-content:center;transform:rotate(-4deg);
+  }
+  .mark b{font-family:"Fraunces",serif;font-weight:600;font-size:21px;letter-spacing:-0.01em}
+  .bar nav a{font-size:14px;color:var(--slate);text-decoration:none;margin-left:26px}
+  .bar nav a.cta{
+    color:var(--ink);border:1.5px solid var(--ink);padding:8px 16px;border-radius:8px;font-weight:600;
+    transition:background .15s,color .15s;
+  }
+  .bar nav a.cta:hover{background:var(--ink);color:var(--paper)}
+  @media(max-width:640px){.bar nav a:not(.cta){display:none}}
+
+  /* ── HERO: a draft under review ── */
+  .hero{padding:64px 0 28px;display:grid;grid-template-columns:1.05fr 0.95fr;gap:56px;align-items:center}
+  @media(max-width:860px){.hero{grid-template-columns:1fr;gap:36px;padding:44px 0 20px}}
+
+  .eyebrow{
+    font-family:"Space Mono",monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;
+    color:var(--red);margin-bottom:20px;
+  }
+  h1{
+    font-family:"Fraunces",serif;font-weight:900;
+    font-size:clamp(40px,6.4vw,68px);line-height:0.98;letter-spacing:-0.025em;
+  }
+  h1 .strike{position:relative;white-space:nowrap;color:var(--slate)}
+  h1 .strike::after{
+    content:"";position:absolute;left:-2px;right:-2px;top:52%;height:3px;background:var(--red);
+    transform:rotate(-1.5deg);
+  }
+  h1 em{font-style:italic;font-weight:500}
+  .lede{font-size:18px;color:var(--slate);margin-top:22px;max-width:30em}
+  .herocta{display:flex;gap:14px;align-items:center;margin-top:30px;flex-wrap:wrap}
+  .btn{
+    font-family:"Inter",sans-serif;font-weight:600;font-size:15px;text-decoration:none;
+    padding:13px 24px;border-radius:9px;display:inline-block;
+  }
+  .btn.solid{background:var(--red);color:var(--paper);transition:transform .08s}
+  .btn.solid:hover{transform:translateY(-1px)}
+  .btn.text{color:var(--ink);padding:13px 4px}
+  .btn.text span{border-bottom:2px solid var(--line-strong);padding-bottom:2px}
+
+  /* the marked-up manuscript card */
+  .manuscript{
+    background:#fff;border:1px solid var(--line-strong);border-radius:12px;
+    box-shadow:0 24px 60px -34px rgba(22,19,14,0.4);
+    overflow:hidden;position:relative;
+  }
+  .ms-top{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:13px 18px;border-bottom:1px solid var(--line);background:var(--paper);
+  }
+  .ms-file{font-family:"Space Mono",monospace;font-size:12px;color:var(--slate)}
+  .ms-score{font-family:"Space Mono",monospace;font-weight:700;font-size:13px;color:var(--red)}
+  .ms-body{display:grid;grid-template-columns:34px 1fr;font-size:13.5px;line-height:1.7}
+  .gutter{border-right:1px solid var(--line);background:#FCFBF8;padding-top:14px}
+  .gmark{height:1.9em;display:flex;align-items:center;justify-content:center;font-family:"Space Mono",monospace;font-size:11px}
+  .gmark.red{color:var(--red)}
+  .gmark.green{color:var(--green)}
+  .ms-text{padding:14px 18px 16px}
+  .ms-text p{margin-bottom:11px;color:#3a352c}
+  .ms-text .flag-red{background:var(--red-wash);border-bottom:2px solid var(--red);padding:0 2px}
+  .ms-text .flag-green{background:var(--green-wash);border-bottom:2px solid var(--green);padding:0 2px}
+  .ms-note{
+    margin-top:6px;font-family:"Space Mono",monospace;font-size:11.5px;color:var(--red);
+    padding-left:12px;border-left:2px solid var(--red);
+  }
+
+  /* ── verdict strip ── */
+  .verdict-strip{border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);margin-top:40px}
+  .verdict-strip .wrap{padding:26px 32px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+  .verdict-strip .big{font-family:"Fraunces",serif;font-weight:600;font-size:clamp(20px,2.6vw,27px);letter-spacing:-0.01em}
+  .verdict-strip .small{font-family:"Space Mono",monospace;font-size:12px;color:var(--slate);letter-spacing:0.03em}
+
+  /* ── how it works ── */
+  .section{padding:76px 0}
+  .kicker{font-family:"Space Mono",monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:var(--red);margin-bottom:14px}
+  .section h2{font-family:"Fraunces",serif;font-weight:600;font-size:clamp(28px,4vw,40px);letter-spacing:-0.02em;max-width:16em;line-height:1.05}
+  .steps{margin-top:44px;border-top:1px solid var(--line-strong)}
+  .stepr{
+    display:grid;grid-template-columns:56px 1fr 1.2fr;gap:28px;align-items:start;
+    padding:28px 0;border-bottom:1px solid var(--line);
+  }
+  @media(max-width:720px){.stepr{grid-template-columns:40px 1fr;gap:16px}.stepr .stepex{grid-column:1/-1;margin-left:56px}}
+  .stepn{font-family:"Space Mono",monospace;font-weight:700;font-size:15px;color:var(--red);padding-top:5px}
+  .steph{font-family:"Fraunces",serif;font-size:22px;font-weight:600;letter-spacing:-0.01em}
+  .stepp{color:var(--slate);font-size:15px;margin-top:6px}
+  .stepex{font-family:"Space Mono",monospace;font-size:12.5px;color:var(--slate);background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 15px;line-height:1.6}
+  .stepex .r{color:var(--red)} .stepex .g{color:var(--green)}
+
+  /* ── stakes band ── */
+  .band{background:var(--ink);color:var(--paper)}
+  .band .wrap{padding:72px 32px}
+  .band .kicker{color:#E8A0AC}
+  .band h2{font-family:"Fraunces",serif;font-weight:500;font-size:clamp(26px,3.6vw,42px);line-height:1.12;letter-spacing:-0.015em;max-width:20em}
+  .band h2 u{text-decoration:none;background:linear-gradient(transparent 62%,var(--red) 62%,var(--red) 88%,transparent 88%)}
+  .band p{color:#C9C2B4;margin-top:20px;max-width:40em;font-size:16px}
+
+  /* ── audience ── */
+  .who{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line-strong);border-radius:12px;overflow:hidden;margin-top:44px}
+  @media(max-width:820px){.who{grid-template-columns:1fr 1fr}}
+  @media(max-width:480px){.who{grid-template-columns:1fr}}
+  .whoc{padding:24px 22px;border-right:1px solid var(--line);background:#fff}
+  .whoc:last-child{border-right:none}
+  @media(max-width:820px){.whoc{border-bottom:1px solid var(--line)}}
+  .whoc .n{font-family:"Space Mono",monospace;font-size:11px;color:var(--red);letter-spacing:0.08em}
+  .whoc b{font-family:"Fraunces",serif;font-weight:600;font-size:18px;display:block;margin:10px 0 6px}
+  .whoc span{font-size:13.5px;color:var(--slate)}
+
+  /* ── pricing ── */
+  .price{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:44px}
+  @media(max-width:640px){.price{grid-template-columns:1fr}}
+  .plan{border:1px solid var(--line-strong);border-radius:14px;padding:30px;background:#fff}
+  .plan.pro{border:2px solid var(--ink);position:relative}
+  .plan.pro::after{content:"MOST WRITERS";position:absolute;top:20px;right:22px;font-family:"Space Mono",monospace;font-size:10px;letter-spacing:0.1em;color:var(--red)}
+  .plan .pn{font-family:"Fraunces",serif;font-size:22px;font-weight:600}
+  .plan .pp{font-family:"Fraunces",serif;font-size:44px;font-weight:900;letter-spacing:-0.02em;margin:6px 0 2px}
+  .plan .pp small{font-size:15px;font-weight:400;color:var(--slate);font-family:"Inter"}
+  .plan ul{list-style:none;margin:20px 0}
+  .plan li{font-size:14px;padding:7px 0 7px 26px;position:relative;color:#3a352c}
+  .plan li::before{content:"✓";position:absolute;left:0;color:var(--green);font-family:"Space Mono";font-weight:700}
+  .plan .btn{width:100%;text-align:center;margin-top:6px}
+  .plan.free .btn{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+
+  /* ── footer ── */
+  footer{border-top:1px solid var(--line-strong);margin-top:40px}
+  footer .wrap{padding:30px 32px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  footer .mark b{font-size:17px}
+  footer .fl{font-size:13px;color:var(--slate)}
+  footer .fl a{color:var(--slate)}
+
+  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.btn.solid:hover{transform:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <div class="mark"><span class="glyph">✓</span><b>ScopeFit</b></div>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#who">Who it's for</a>
+      <a href="#pricing">Pricing</a>
+      <a class="cta" href="#get">Add to Chrome</a>
+    </nav>
+  </div>
+</header>
+
+<!-- HERO -->
+<div class="wrap hero">
+  <div>
+    <div class="eyebrow">Reviewed before you submit</div>
+    <h1>Every reason<br/>they'd say <span class="strike">no</span>,<br/><em>caught first.</em></h1>
+    <p class="lede">You were handed the guidelines. ScopeFit reads them, then marks up your draft against every requirement — so the gaps that get proposals rejected show up while you can still fix them.</p>
+    <div class="herocta">
+      <a class="btn solid" href="#get" id="get">Add to Chrome — free</a>
+      <a class="btn text" href="#how"><span>See a marked-up draft</span></a>
+    </div>
+  </div>
+
+  <!-- the signature: a draft under review -->
+  <div class="manuscript" aria-hidden="true">
+    <div class="ms-top">
+      <span class="ms-file">grant_proposal_v3.docx</span>
+      <span class="ms-score">61 / 100 · 2 gaps</span>
+    </div>
+    <div class="ms-body">
+      <div class="gutter">
+        <div class="gmark green">✓</div>
+        <div class="gmark"></div>
+        <div class="gmark red">✕</div>
+        <div class="gmark"></div>
+        <div class="gmark red">!</div>
+        <div class="gmark"></div>
+        <div class="gmark"></div>
+      </div>
+      <div class="ms-text">
+        <p><span class="flag-green">Our approach targets 12,000 smallholder farmers</span> across three districts, with quarterly milestones.</p>
+        <p>The budget allocates funds across staffing, logistics, and <span class="flag-red">general programme costs.</span></p>
+        <div class="ms-note">Missing: cost breakdown by output — the RFP scores this.</div>
+        <p style="margin-top:11px">Sustainability will be ensured through community ownership <span class="flag-red">and ongoing engagement.</span></p>
+        <div class="ms-note">Vague: no measurable KPIs or monitoring plan.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VERDICT STRIP -->
+<div class="verdict-strip">
+  <div class="wrap">
+    <span class="big">It grades the way an evaluator would.</span>
+    <span class="small">weighted by the guide's own criteria · disqualifying gaps flagged first</span>
+  </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<div class="wrap section" id="how">
+  <div class="kicker">The markup, in three passes</div>
+  <h2>Hand it the rules. Get back a graded draft.</h2>
+
+  <div class="steps">
+    <div class="stepr">
+      <div class="stepn">01</div>
+      <div>
+        <div class="steph">Load the guide</div>
+        <div class="stepp">Paste a link, paste the text, or drop in the RFP, brief, or guidelines you're writing against.</div>
+      </div>
+      <div class="stepex">RFP.pdf → <span class="r">extracting requirements…</span><br/>14 criteria · 3 must-haves · 2,500-word limit</div>
+    </div>
+    <div class="stepr">
+      <div class="stepn">02</div>
+      <div>
+        <div class="steph">Confirm the rubric</div>
+        <div class="stepp">ScopeFit pulls out the requirements and their weights. You check and edit them before anything is scored — you stay in control.</div>
+      </div>
+      <div class="stepex">Technical approach&nbsp;&nbsp;<b>40%</b><br/>Team &amp; capacity&nbsp;&nbsp;<b>25%</b><br/>Sustainability&nbsp;&nbsp;<b>20%</b> · Budget&nbsp;&nbsp;<b>15%</b></div>
+    </div>
+    <div class="stepr">
+      <div class="stepn">03</div>
+      <div>
+        <div class="steph">Score, then revise</div>
+        <div class="stepp">See where you stand, which gaps are fatal, and exactly what to fix. Re-check as you edit and watch the score climb.</div>
+      </div>
+      <div class="stepex">Sustainability&nbsp;&nbsp;<span class="r">partial</span> → <span class="g">covered</span><br/>Score&nbsp;&nbsp;61 → <span class="g">88</span> &nbsp;▲ +27</div>
+    </div>
+  </div>
+</div>
+
+<!-- STAKES BAND -->
+<div class="band">
+  <div class="wrap">
+    <div class="kicker">Why it matters</div>
+    <h2>One missed requirement and the whole proposal is <u>thrown out</u> — no matter how good the rest is.</h2>
+    <p>Evaluators disqualify before they grade. ScopeFit pulls every fatal gap to the very top, separate from your score, so you never submit with a hole you didn't see.</p>
+  </div>
+</div>
+
+<!-- WHO -->
+<div class="wrap section" id="who">
+  <div class="kicker">Who marks up with ScopeFit</div>
+  <h2>Anyone writing against someone else's rules.</h2>
+  <div class="who">
+    <div class="whoc"><div class="n">01</div><b>Grant writers</b><span>Dense donor guidelines with unforgiving criteria.</span></div>
+    <div class="whoc"><div class="n">02</div><b>Bid teams</b><span>RFPs and EOIs where compliance is the whole game.</span></div>
+    <div class="whoc"><div class="n">03</div><b>Applicants</b><span>Jobs and scholarships with strict eligibility rules.</span></div>
+    <div class="whoc"><div class="n">04</div><b>Students</b><span>Assignment briefs, checked before you hand in.</span></div>
+  </div>
+</div>
+
+<!-- PRICING -->
+<div class="wrap section" id="pricing">
+  <div class="kicker">Pricing</div>
+  <h2>Free to start. Cheap to never miss a requirement again.</h2>
+  <div class="price">
+    <div class="plan free">
+      <div class="pn">Free</div>
+      <div class="pp">$0</div>
+      <ul>
+        <li>A few checks every day</li>
+        <li>Full rubric extraction</li>
+        <li>Complete gap breakdown</li>
+      </ul>
+      <a class="btn" href="#get">Get started</a>
+    </div>
+    <div class="plan pro">
+      <div class="pn">Pro</div>
+      <div class="pp">$9<small> / month</small></div>
+      <ul>
+        <li>Effectively unlimited checks</li>
+        <li>Unlimited revisions &amp; re-scores</li>
+        <li>Priority support</li>
+      </ul>
+      <a class="btn solid" href="YOUR-LEMONSQUEEZY-CHECKOUT-URL">Upgrade to Pro</a>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="mark"><span class="glyph">✓</span><b>ScopeFit</b></div>
+    <div class="fl">Trifecta Technologies &nbsp;·&nbsp; <a href="privacy.html">Privacy</a></div>
+  </div>
+</footer>
+
+</body>
+</html>
