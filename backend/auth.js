@@ -5,8 +5,43 @@ const jwt = require("jsonwebtoken");
 const db = require("./db");
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-only-insecure-secret";
-const FREE_DAILY_LIMIT = parseInt(process.env.FREE_DAILY_LIMIT || "5", 10);
-const PRO_DAILY_LIMIT = parseInt(process.env.PRO_DAILY_LIMIT || "500", 10);
+
+// ─── Plan configuration ───
+// All three tiers and their daily caps live here, driven by env vars so you can
+// tune the numbers on Railway without touching code. The numbers below are
+// STARTING HYPOTHESES — revise them once your /metrics data shows real usage.
+// Note: caps are real ceilings (not "unlimited") so a heavy user on Team can't
+// quietly cost more in Claude calls than they pay, until diff-based scoring lands.
+
+// ─── EXPORT PAYWALL SWITCH ───
+// While testing, PDF export is available on every plan including Free.
+// To re-enable the paywall for launch, set EXPORT_PAYWALL=on in your Railway
+// variables (or change the default below to "on"). Nothing else needs to change.
+const EXPORT_PAYWALL_ON = (process.env.EXPORT_PAYWALL || "off").toLowerCase() === "on";
+
+const PLANS = {
+  free: {
+    daily_limit: parseInt(process.env.FREE_DAILY_LIMIT || "5", 10),
+    // Free only loses export when the paywall is switched on.
+    can_export: !EXPORT_PAYWALL_ON,
+    label: "Free",
+  },
+  pro: {
+    daily_limit: parseInt(process.env.PRO_DAILY_LIMIT || "50", 10),
+    can_export: true,
+    label: "Pro",
+  },
+  team: {
+    daily_limit: parseInt(process.env.TEAM_DAILY_LIMIT || "300", 10),
+    can_export: true,
+    label: "Team",
+  },
+};
+
+// Any unknown or missing plan falls back to free, so a bad value never grants access.
+function planConfig(planName) {
+  return PLANS[planName] || PLANS.free;
+}
 
 function today() {
   return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
@@ -48,14 +83,21 @@ function requireAuth(req, res, next) {
   }
 }
 
-// Check the user's remaining quota for today. Returns { allowed, used, limit }.
+// Check the user's remaining quota for today. Returns { allowed, used, limit, plan, can_export }.
 function checkQuota(user) {
-  const limit = user.plan === "pro" ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
+  const cfg = planConfig(user.plan);
   const row = db
     .prepare("SELECT count FROM usage WHERE user_id = ? AND day = ?")
     .get(user.id, today());
   const used = row ? row.count : 0;
-  return { allowed: used < limit, used, limit };
+  return {
+    allowed: used < cfg.daily_limit,
+    used,
+    limit: cfg.daily_limit,
+    plan: user.plan || "free",
+    plan_label: cfg.label,
+    can_export: cfg.can_export,
+  };
 }
 
 // Increment usage by one for today.
@@ -73,5 +115,5 @@ function setPlan(userId, plan, lsCustomerId) {
 
 module.exports = {
   signToken, createUser, findUserByEmail, verifyPassword,
-  requireAuth, checkQuota, consumeQuota, setPlan, today,
+  requireAuth, checkQuota, consumeQuota, setPlan, today, planConfig,
 };

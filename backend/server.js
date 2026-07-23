@@ -37,7 +37,7 @@ app.post("/auth/signup", (req, res) => {
   if (auth.findUserByEmail(email))
     return res.status(409).json({ error: "An account with that email already exists." });
   const user = auth.createUser(email, password);
-  res.json({ token: auth.signToken(user), plan: user.plan });
+  res.json({ token: auth.signToken(user), plan: user.plan, can_export: auth.planConfig(user.plan).can_export });
 });
 
 app.post("/auth/login", (req, res) => {
@@ -45,7 +45,7 @@ app.post("/auth/login", (req, res) => {
   const user = auth.findUserByEmail(email || "");
   if (!user || !auth.verifyPassword(user, password || ""))
     return res.status(401).json({ error: "Incorrect email or password." });
-  res.json({ token: auth.signToken(user), plan: user.plan });
+  res.json({ token: auth.signToken(user), plan: user.plan, can_export: auth.planConfig(user.plan).can_export });
 });
 
 app.get("/auth/me", auth.requireAuth, (req, res) => {
@@ -215,14 +215,25 @@ app.post("/webhook/lemonsqueezy", (req, res) => {
   const eventName = event?.meta?.event_name;
   const email = event?.data?.attributes?.user_email;
   const customerId = String(event?.data?.attributes?.customer_id || "");
+  const variantId = String(event?.data?.attributes?.variant_id || "");
 
   if (!email) return res.status(200).send("no email; ignored");
   const user = auth.findUserByEmail(email);
   if (!user) return res.status(200).send("no matching user; ignored");
 
-  // Any active/created subscription => pro. Cancellation/expiry => back to free.
+  // Map the purchased product (by its Lemon Squeezy variant ID) to a plan tier.
+  // Set these two variant IDs in your Railway variables to match your products.
+  const PRO_VARIANT = String(process.env.LEMONSQUEEZY_PRO_VARIANT_ID || "");
+  const TEAM_VARIANT = String(process.env.LEMONSQUEEZY_TEAM_VARIANT_ID || "");
+  function planForVariant(v) {
+    if (v && v === TEAM_VARIANT) return "team";
+    if (v && v === PRO_VARIANT) return "pro";
+    return "pro"; // sensible default if a variant isn't recognised
+  }
+
+  // Any active/created subscription => the matching paid plan. Cancellation/expiry => free.
   if (["subscription_created", "subscription_resumed", "subscription_unpaused", "order_created"].includes(eventName)) {
-    auth.setPlan(user.id, "pro", customerId);
+    auth.setPlan(user.id, planForVariant(variantId), customerId);
   } else if (["subscription_cancelled", "subscription_expired", "subscription_paused"].includes(eventName)) {
     auth.setPlan(user.id, "free", customerId);
   }
