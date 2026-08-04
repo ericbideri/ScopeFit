@@ -241,5 +241,77 @@ app.post("/webhook/lemonsqueezy", (req, res) => {
   res.status(200).send("ok");
 });
 
+// ─────────────── DODO PAYMENTS WEBHOOK (parallel to Lemon Squeezy) ───────────────
+// Self-contained: this does NOT touch the Lemon Squeezy route above. You can run
+// either provider (or both). Dodo uses the Standard Webhooks signature format with
+// three headers (webhook-id, webhook-signature, webhook-timestamp) and HMAC-SHA256
+// over `${id}.${timestamp}.${rawBody}`, base64-encoded.
+// Configure in Dodo Dashboard → Developer → Webhooks, pointing at:
+//   https://YOUR-RAILWAY-URL/webhook/dodo
+app.post("/webhook/dodo", (req, res) => {
+  const secret = process.env.DODO_WEBHOOK_SECRET || "";
+  const id = req.headers["webhook-id"] || "";
+  const timestamp = req.headers["webhook-timestamp"] || "";
+  const sigHeader = req.headers["webhook-signature"] || "";
+
+  // Dodo's signing secret may be prefixed with "whsec_"; the raw key is what's used.
+  const key = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+
+  // Compute the expected signature over id.timestamp.body
+  const signedContent = `${id}.${timestamp}.${req.rawBody}`;
+  const expected = crypto
+    .createHmac("sha256", Buffer.from(key, "base64"))
+    .update(signedContent)
+    .digest("base64");
+
+  // The header can carry multiple space-separated "v1,<sig>" entries; accept if any match.
+  const provided = String(sigHeader)
+    .split(" ")
+    .map((p) => (p.includes(",") ? p.split(",")[1] : p));
+  const ok = provided.some((p) => {
+    try {
+      return p && p.length === expected.length &&
+        crypto.timingSafeEqual(Buffer.from(p), Buffer.from(expected));
+    } catch { return false; }
+  });
+  if (!ok) return res.status(401).send("bad signature");
+
+  let event;
+  try { event = JSON.parse(req.rawBody.toString()); }
+  catch { return res.status(400).send("bad json"); }
+
+  const type = event?.type || "";
+  const data = event?.data || {};
+  // Dodo puts the buyer email and product id in the event data.
+  const email = data?.customer?.email || data?.email || "";
+  const productId = String(data?.product_id || data?.product?.product_id || "");
+  const customerId = String(data?.customer?.customer_id || data?.customer_id || "");
+
+  if (!email) return res.status(200).send("no email; ignored");
+  const user = auth.findUserByEmail(email);
+  if (!user) return res.status(200).send("no matching user; ignored");
+
+  // Map Dodo product IDs to plan tiers (set these in Railway).
+  const PRO_PRODUCT = String(process.env.DODO_PRO_PRODUCT_ID || "");
+  const TEAM_PRODUCT = String(process.env.DODO_TEAM_PRODUCT_ID || "");
+  function planForProduct(p) {
+    if (p && p === TEAM_PRODUCT) return "team";
+    if (p && p === PRO_PRODUCT) return "pro";
+    return "pro";
+  }
+
+  // Active/created subscription => paid plan. Cancel/expire/fail => back to free.
+  const activate = ["subscription.active", "subscription.created", "subscription.renewed", "payment.succeeded"];
+  const deactivate = ["subscription.cancelled", "subscription.canceled", "subscription.expired", "subscription.on_hold", "subscription.failed"];
+
+  if (activate.includes(type)) {
+    auth.setPlan(user.id, planForProduct(productId), customerId);
+  } else if (deactivate.includes(type)) {
+    auth.setPlan(user.id, "free", customerId);
+  }
+
+  res.status(200).send("ok");
+});
+
 const PORT = process.env.PORT || 8080;
 app.listen(PORT, () => console.log(`ScopeFit backend listening on :${PORT}`));
