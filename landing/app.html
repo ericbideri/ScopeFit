@@ -457,8 +457,8 @@
       </div>
       <div class="upg-price" id="upg-price">$9<small> / month</small></div>
       <ul id="upg-features">
-        <li>Effectively unlimited checks</li>
-        <li>Unlimited revisions &amp; re-scores</li>
+        <li>A much higher daily limit</li>
+        <li>Re-checking an unchanged draft is always free</li>
         <li>Works here and in the Chrome extension</li>
         <li>Priority support</li>
       </ul>
@@ -488,7 +488,6 @@
 const CONFIG = {
   API_BASE: "https://scopefit-production.up.railway.app",
   CHECKOUT_PRO: "https://checkout.dodopayments.com/buy/pdt_0NkfY9as8OUKnz5frJ807?quantity=1",
-  CHECKOUT_TEAM: "https://checkout.dodopayments.com/buy/pdt_0NkfYgNVCwf5H9zymbEkB?quantity=1",
 };
 const API = CONFIG.API_BASE;
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // keep under the server's 8 MB JSON cap after base64
@@ -502,16 +501,23 @@ let state = {
   lastScore: null,
   authMode: "login",
   prevScreen: "guide-screen",
-  pendingUpgrade: null, // "pro" | "team" when arriving from a pricing button
+  pendingUpgrade: false, // true when arriving from a pricing button
+  planLimits: null, // { free: {daily_limit}, pro: {daily_limit} } from /plans
 };
 
-// Pricing buttons land here as app.html?upgrade=pro|team, so the person creates
-// an account (or signs in) BEFORE checkout — the payment webhook matches by email.
+// Pricing buttons land here as app.html?upgrade=pro, so the person creates an
+// account (or signs in) BEFORE checkout — the payment webhook matches by email.
+// Any upgrade value (old links said "team") routes to Pro.
 (function readUpgradeParam() {
   const up = new URLSearchParams(location.search).get("upgrade");
-  if (up === "pro" || up === "team") state.pendingUpgrade = up;
-  if (up) history.replaceState(null, "", location.pathname);
+  if (up) {
+    state.pendingUpgrade = true;
+    history.replaceState(null, "", location.pathname);
+  }
 })();
+
+// Fetch the real plan limits so the upgrade screen states true numbers.
+fetch(API + "/plans").then((r) => r.json()).then((p) => { state.planLimits = p; }).catch(() => {});
 
 // ── tiny helpers ──
 const $ = (id) => document.getElementById(id);
@@ -996,32 +1002,24 @@ function renderResults(r, meta) {
 // reason: "limit" (hit the daily cap) or "purchase" (came from a pricing button).
 function openUpgrade(from, reason) {
   state.prevScreen = from || "guide-screen";
-  const team = state.pendingUpgrade === "team";
   const purchase = reason === "purchase";
+  const proLimit = state.planLimits && state.planLimits.pro ? state.planLimits.pro.daily_limit : null;
 
-  $("upg-title").textContent = purchase
-    ? (team ? "Get your team on ScopeFit" : "Upgrade to ScopeFit Pro")
-    : "You've used today's free checks";
+  $("upg-title").textContent = purchase ? "Upgrade to ScopeFit Pro" : "You've used today's free checks";
   $("upg-sub").textContent = purchase
     ? "Your account is set. Complete checkout below and your plan activates automatically."
     : "They reset tomorrow — or upgrade and keep working while the deadline is still far away.";
 
-  $("upg-plan-name").textContent = team ? "Team" : "Pro";
-  $("upg-tag").textContent = team ? "FOR BID ROOMS" : "MOST WRITERS";
-  $("upg-price").innerHTML = team
-    ? 'One plan<small> for the whole team</small>'
-    : '$9<small> / month</small>';
-  $("upg-features").innerHTML = team
-    ? "<li>Everything in Pro</li><li>Much higher daily limits, shared across the team</li><li>Works in the web app and the Chrome extension</li><li>Priority support</li>"
-    : "<li>Effectively unlimited checks</li><li>Unlimited revisions &amp; re-scores</li><li>Works here and in the Chrome extension</li><li>Priority support</li>";
+  $("upg-features").innerHTML =
+    "<li>" + (proLimit ? "Up to " + proLimit + " checks a day" : "A much higher daily limit") + "</li>" +
+    "<li>Re-checking an unchanged draft is always free</li>" +
+    "<li>Works here and in the Chrome extension</li>" +
+    "<li>Priority support</li>";
 
-  const cta = $("upgrade-cta");
-  cta.textContent = team ? "Get the Team plan" : "Upgrade to Pro";
-  cta.href = team ? CONFIG.CHECKOUT_TEAM : CONFIG.CHECKOUT_PRO;
-
-  $("upg-other-plan").innerHTML = team
-    ? 'Just you? <a href="' + CONFIG.CHECKOUT_PRO + '" target="_blank" rel="noopener">Upgrade to Pro</a> — $9/month.'
-    : 'Working as a team? <a href="' + CONFIG.CHECKOUT_TEAM + '" target="_blank" rel="noopener">Get the Team plan</a> — higher limits, one subscription.';
+  $("upgrade-cta").href = CONFIG.CHECKOUT_PRO;
+  $("upg-other-plan").textContent = purchase
+    ? "A check is one guide read or one draft scored. Limits reset daily."
+    : "Free checks reset at midnight UTC. A re-check of an unchanged draft never counts.";
 
   $("upg-email").textContent = state.email || "your account email";
   goto("upgrade-screen");

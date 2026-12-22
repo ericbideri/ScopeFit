@@ -293,7 +293,7 @@
       <div class="pn">Free</div>
       <div class="pp">$0</div>
       <ul>
-        <li>A few checks every day</li>
+        <li><span data-free-limit>5</span> checks a day</li>
         <li>Full rubric extraction</li>
         <li>Complete gap breakdown</li>
       </ul>
@@ -303,16 +303,26 @@
       <div class="pn">Pro</div>
       <div class="pp">$9<small> / month</small></div>
       <ul>
-        <li>Effectively unlimited checks</li>
-        <li>Unlimited revisions &amp; re-scores</li>
+        <li>Up to <span data-pro-limit>50</span> checks a day</li>
+        <li>Re-checking an unchanged draft is always free</li>
         <li>Works in the web app and the Chrome extension</li>
         <li>Priority support</li>
       </ul>
       <a class="btn solid" href="app.html?upgrade=pro">Upgrade to Pro</a>
     </div>
   </div>
-  <p style="font-size:13.5px;color:var(--slate);margin-top:18px">Writing as a team? <a href="app.html?upgrade=team" style="color:var(--ink)">Get the Team plan</a> — one subscription, higher limits for the whole bid room. You'll create a free account (or sign in) first, so your upgrade lands on the right email and activates automatically.</p>
+  <p style="font-size:13.5px;color:var(--slate);margin-top:18px">A check is one guide read or one draft scored. Limits reset daily. You'll create a free account (or sign in) before checkout, so your upgrade lands on the right email and activates automatically.</p>
 </div>
+<script>
+  // Keep the printed limits in step with the backend's real settings.
+  fetch("https://scopefit-production.up.railway.app/plans")
+    .then((r) => r.json())
+    .then((p) => {
+      document.querySelectorAll("[data-free-limit]").forEach((e) => { e.textContent = p.free.daily_limit; });
+      document.querySelectorAll("[data-pro-limit]").forEach((e) => { e.textContent = p.pro.daily_limit; });
+    })
+    .catch(() => {});
+</script>
 
 <footer>
   <div class="wrap">

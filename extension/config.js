@@ -1,10 +1,7 @@
 // config.js — one place to set where the backend lives.
-// During local development this is your local server. After deploying to Railway,
-// change it to your Railway URL (e.g. https://scopefit-production.up.railway.app).
 
 const CONFIG = {
-  API_BASE: "http://localhost:8080",
-  // Your Lemon Squeezy hosted checkout link for the Pro plan.
-  // From Lemon Squeezy → your Pro product → Share → copy the checkout URL.
-  CHECKOUT_URL: "https://YOUR-STORE.lemonsqueezy.com/checkout/buy/YOUR-VARIANT",
+  API_BASE: "https://scopefit-production.up.railway.app",
+  // Dodo Payments hosted checkout for the Pro plan.
+  CHECKOUT_URL: "https://checkout.dodopayments.com/buy/pdt_0NkfY9as8OUKnz5frJ807?quantity=1",
 };

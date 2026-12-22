@@ -29,6 +29,16 @@ app.use(cors()); // extension calls from a different origin
 // ── Health check ──
 app.get("/", (_req, res) => res.json({ ok: true, service: "ScopeFit" }));
 
+// ── Public plan limits (no secrets) ──
+// The landing page and web app read this so pricing copy always states the
+// real daily limits, even when they're tuned via Railway variables.
+app.get("/plans", (_req, res) => {
+  res.json({
+    free: { daily_limit: auth.planConfig("free").daily_limit },
+    pro: { daily_limit: auth.planConfig("pro").daily_limit },
+  });
+});
+
 // ─────────────── AUTH ───────────────
 app.post("/auth/signup", (req, res) => {
   const { email, password } = req.body || {};
