@@ -299,6 +299,7 @@
       <p class="sub" style="margin-left:auto;margin-right:auto">Your drafts, marked up against the rules they'll be judged by.</p>
     </div>
     <div class="card auth-card">
+      <div id="auth-upgrade-note" class="upg-email hidden" style="margin:0 0 18px">Step 1 of 2 — create your free account (or sign in). Checkout comes next, and paying with this same email activates your plan automatically.</div>
       <div class="field">
         <label for="auth-email">Email</label>
         <input type="email" id="auth-email" autocomplete="email" placeholder="you@example.com" />
@@ -446,16 +447,16 @@
   <!-- ── UPGRADE ── -->
   <section id="upgrade-screen" class="screen hidden">
     <div style="text-align:center">
-      <h1>You've used today's free checks</h1>
-      <p class="sub" style="margin-left:auto;margin-right:auto">They reset tomorrow — or upgrade and keep working while the deadline is still far away.</p>
+      <h1 id="upg-title">You've used today's free checks</h1>
+      <p class="sub" id="upg-sub" style="margin-left:auto;margin-right:auto">They reset tomorrow — or upgrade and keep working while the deadline is still far away.</p>
     </div>
     <div class="card upg-card">
       <div style="display:flex;align-items:baseline;justify-content:space-between">
-        <span style="font-family:'Fraunces',serif;font-weight:600;font-size:21px">Pro</span>
-        <span class="mono" style="font-size:10px;letter-spacing:0.1em;color:var(--red)">MOST WRITERS</span>
+        <span id="upg-plan-name" style="font-family:'Fraunces',serif;font-weight:600;font-size:21px">Pro</span>
+        <span id="upg-tag" class="mono" style="font-size:10px;letter-spacing:0.1em;color:var(--red)">MOST WRITERS</span>
       </div>
-      <div class="upg-price">$9<small> / month</small></div>
-      <ul>
+      <div class="upg-price" id="upg-price">$9<small> / month</small></div>
+      <ul id="upg-features">
         <li>Effectively unlimited checks</li>
         <li>Unlimited revisions &amp; re-scores</li>
         <li>Works here and in the Chrome extension</li>
@@ -463,9 +464,9 @@
       </ul>
       <div class="upg-email">Pay with <b id="upg-email">your account email</b> at checkout and your upgrade activates automatically.</div>
       <div class="btn-row">
-        <a id="upgrade-pro" class="btn solid" style="width:100%;justify-content:center" href="#" target="_blank" rel="noopener">Upgrade to Pro</a>
+        <a id="upgrade-cta" class="btn solid" style="width:100%;justify-content:center" href="#" target="_blank" rel="noopener">Upgrade to Pro</a>
       </div>
-      <p class="upg-team">Working as a team? <a id="upgrade-team" href="#" target="_blank" rel="noopener">Get the Team plan</a> — higher limits, one subscription.</p>
+      <p class="upg-team" id="upg-other-plan"></p>
     </div>
     <div style="text-align:center;margin-top:20px">
       <button id="upgrade-back" class="btn quiet">Back to my work</button>
@@ -501,7 +502,16 @@ let state = {
   lastScore: null,
   authMode: "login",
   prevScreen: "guide-screen",
+  pendingUpgrade: null, // "pro" | "team" when arriving from a pricing button
 };
+
+// Pricing buttons land here as app.html?upgrade=pro|team, so the person creates
+// an account (or signs in) BEFORE checkout — the payment webhook matches by email.
+(function readUpgradeParam() {
+  const up = new URLSearchParams(location.search).get("upgrade");
+  if (up === "pro" || up === "team") state.pendingUpgrade = up;
+  if (up) history.replaceState(null, "", location.pathname);
+})();
 
 // ── tiny helpers ──
 const $ = (id) => document.getElementById(id);
@@ -615,7 +625,12 @@ async function doAuth() {
     renderPlan();
     show("signout-btn");
     refreshMe();
-    goto("guide-screen");
+    if (state.pendingUpgrade) {
+      hide("auth-upgrade-note");
+      openUpgrade("guide-screen", "purchase");
+    } else {
+      goto("guide-screen");
+    }
   } catch (e) {
     showError("auth-error", e.message);
   } finally {
@@ -978,11 +993,37 @@ function renderResults(r, meta) {
 }
 
 // ── upgrade ──
-function openUpgrade(from) {
+// reason: "limit" (hit the daily cap) or "purchase" (came from a pricing button).
+function openUpgrade(from, reason) {
   state.prevScreen = from || "guide-screen";
+  const team = state.pendingUpgrade === "team";
+  const purchase = reason === "purchase";
+
+  $("upg-title").textContent = purchase
+    ? (team ? "Get your team on ScopeFit" : "Upgrade to ScopeFit Pro")
+    : "You've used today's free checks";
+  $("upg-sub").textContent = purchase
+    ? "Your account is set. Complete checkout below and your plan activates automatically."
+    : "They reset tomorrow — or upgrade and keep working while the deadline is still far away.";
+
+  $("upg-plan-name").textContent = team ? "Team" : "Pro";
+  $("upg-tag").textContent = team ? "FOR BID ROOMS" : "MOST WRITERS";
+  $("upg-price").innerHTML = team
+    ? 'One plan<small> for the whole team</small>'
+    : '$9<small> / month</small>';
+  $("upg-features").innerHTML = team
+    ? "<li>Everything in Pro</li><li>Much higher daily limits, shared across the team</li><li>Works in the web app and the Chrome extension</li><li>Priority support</li>"
+    : "<li>Effectively unlimited checks</li><li>Unlimited revisions &amp; re-scores</li><li>Works here and in the Chrome extension</li><li>Priority support</li>";
+
+  const cta = $("upgrade-cta");
+  cta.textContent = team ? "Get the Team plan" : "Upgrade to Pro";
+  cta.href = team ? CONFIG.CHECKOUT_TEAM : CONFIG.CHECKOUT_PRO;
+
+  $("upg-other-plan").innerHTML = team
+    ? 'Just you? <a href="' + CONFIG.CHECKOUT_PRO + '" target="_blank" rel="noopener">Upgrade to Pro</a> — $9/month.'
+    : 'Working as a team? <a href="' + CONFIG.CHECKOUT_TEAM + '" target="_blank" rel="noopener">Get the Team plan</a> — higher limits, one subscription.';
+
   $("upg-email").textContent = state.email || "your account email";
-  $("upgrade-pro").href = CONFIG.CHECKOUT_PRO;
-  $("upgrade-team").href = CONFIG.CHECKOUT_TEAM;
   goto("upgrade-screen");
 }
 
@@ -1009,13 +1050,22 @@ $("export-btn").addEventListener("click", () => {
   $("print-date").textContent = new Date().toLocaleDateString();
   window.print();
 });
-$("upgrade-back").addEventListener("click", () => goto(state.prevScreen));
+$("upgrade-back").addEventListener("click", () => {
+  state.pendingUpgrade = null;
+  goto(state.prevScreen);
+});
 setAuthMode("login");
 
 // ── boot: restore session ──
 (async function boot() {
   const token = localStorage.getItem("sf_token");
-  if (!token) return goto("auth-screen");
+  if (!token) {
+    if (state.pendingUpgrade) {
+      setAuthMode("signup");
+      show("auth-upgrade-note");
+    }
+    return goto("auth-screen");
+  }
   state.token = token;
   state.email = localStorage.getItem("sf_email");
   setLoading(true, "Picking up where you left off…");
@@ -1034,9 +1084,17 @@ setAuthMode("login");
         renderRubric(state.rubric);
       } catch {}
     }
-    goto("guide-screen");
+    if (state.pendingUpgrade) {
+      openUpgrade("guide-screen", "purchase");
+    } else {
+      goto("guide-screen");
+    }
   } catch {
     localStorage.removeItem("sf_token");
+    if (state.pendingUpgrade) {
+      setAuthMode("signup");
+      show("auth-upgrade-note");
+    }
     goto("auth-screen");
   } finally {
     setLoading(false);
