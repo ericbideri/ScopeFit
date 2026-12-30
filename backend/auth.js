@@ -63,6 +63,13 @@ function findUserByEmail(email) {
   return db.prepare("SELECT * FROM users WHERE email = ?").get(email.toLowerCase().trim());
 }
 
+// Set a new password and end every session started before now.
+function changePassword(userId, password) {
+  db.prepare("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?")
+    .run(bcrypt.hashSync(password, 10), Math.floor(Date.now() / 1000), userId);
+  return db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+}
+
 function verifyPassword(user, password) {
   return bcrypt.compareSync(password, user.password_hash);
 }
@@ -76,6 +83,8 @@ function requireAuth(req, res, next) {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = db.prepare("SELECT * FROM users WHERE id = ?").get(payload.uid);
     if (!user) return res.status(401).json({ error: "Account not found." });
+    if (payload.iat < user.password_changed_at)
+      return res.status(401).json({ error: "Your password was changed. Please sign in again." });
     req.user = user;
     next();
   } catch {
@@ -115,5 +124,5 @@ function setPlan(userId, plan, lsCustomerId) {
 
 module.exports = {
   signToken, createUser, findUserByEmail, verifyPassword,
-  requireAuth, checkQuota, consumeQuota, setPlan, today, planConfig,
+  requireAuth, checkQuota, consumeQuota, setPlan, today, planConfig, changePassword,
 };

@@ -61,7 +61,29 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id)
   );
+
+  -- Password reset links. Only a hash of the token is kept.
+  CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,                   -- unix seconds
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+
+  -- Visitor counts: daily totals only, nothing about individual visitors.
+  CREATE TABLE IF NOT EXISTS site_counts (
+    day    TEXT NOT NULL,                          -- 'YYYY-MM-DD'
+    event  TEXT NOT NULL,
+    source TEXT NOT NULL,
+    count  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, event, source)
+  );
 `);
+
+// Added after launch: lets a password reset sign out every older session.
+const userColumns = db.prepare("SELECT name FROM pragma_table_info('users')").all().map((c) => c.name);
+if (!userColumns.includes("password_changed_at"))
+  db.exec("ALTER TABLE users ADD COLUMN password_changed_at INTEGER NOT NULL DEFAULT 0");
 
 console.log("ScopeFit database ready at", DB_PATH);
 
