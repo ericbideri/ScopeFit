@@ -300,25 +300,27 @@
   <section id="auth-screen" class="screen hidden">
     <div style="text-align:center">
       <h1 id="auth-title">Sign in to ScopeFit</h1>
-      <p class="sub" style="margin-left:auto;margin-right:auto">Your drafts, marked up against the rules they'll be judged by.</p>
+      <p class="sub" id="auth-sub" style="margin-left:auto;margin-right:auto">Your drafts, marked up against the rules they'll be judged by.</p>
     </div>
     <div class="card auth-card">
       <div id="auth-upgrade-note" class="upg-email hidden" style="margin:0 0 18px">Step 1 of 2 — create your free account (or sign in). Checkout comes next, and paying with this same email activates your plan automatically.</div>
-      <div class="field">
+      <div class="field" id="auth-email-field">
         <label for="auth-email">Email</label>
         <input type="email" id="auth-email" autocomplete="email" placeholder="you@example.com" />
       </div>
-      <div class="field">
-        <label for="auth-password">Password</label>
+      <div class="field" id="auth-password-field">
+        <label for="auth-password" id="auth-password-label">Password</label>
         <input type="password" id="auth-password" autocomplete="current-password" placeholder="8+ characters" />
       </div>
       <div id="auth-error" class="error hidden" role="alert"></div>
+      <div id="auth-info" class="upg-email hidden" role="status" style="margin-top:0"></div>
       <div class="btn-row" style="margin-top:18px">
         <button id="auth-submit" class="btn solid" style="width:100%;justify-content:center">Sign in</button>
       </div>
       <p class="auth-toggle" id="auth-toggle">New here? <button id="auth-switch">Create a free account</button></p>
+      <p class="auth-toggle" id="auth-forgot-line" style="margin-top:8px"><button id="auth-forgot">Forgot your password?</button></p>
     </div>
-    <p class="auth-note">Free accounts include a few checks every day. <a href="index.html#pricing">See pricing</a></p>
+    <p class="auth-note" id="auth-note">Free accounts include a few checks every day. <a href="index.html#pricing">See pricing</a></p>
   </section>
 
   <!-- ── GUIDE ── -->
@@ -509,15 +511,38 @@ let state = {
   planLimits: null, // { free: {daily_limit}, pro: {daily_limit} } from /plans
 };
 
+// ── what the address says about this visit (read before it's tidied up) ──
+const params = new URLSearchParams(location.search);
+const resetToken = new URLSearchParams(location.hash.slice(1)).get("reset"); // from a reset email
+// Where the visit came from: the landing page passes it on, else the linking site.
+const visitSource = (function () {
+  const tagged = params.get("src") || params.get("utm_source");
+  if (tagged) return tagged;
+  try {
+    const host = document.referrer ? new URL(document.referrer).hostname : "";
+    return host && host !== location.hostname ? host : "direct";
+  } catch { return "direct"; }
+})();
+
+// Anonymous daily counts: no cookies, nothing stored on the device, and skipped
+// for anyone whose browser asks sites not to track.
+function count(event) {
+  if (navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+  try {
+    navigator.sendBeacon(API + "/count?event=" + event + "&source=" + encodeURIComponent(visitSource));
+  } catch {}
+}
+(function countVisit() {
+  const nav = performance.getEntriesByType("navigation")[0];
+  if (!resetToken && !(nav && nav.type !== "navigate")) count("app_visit");
+})();
+
 // Pricing buttons land here as app.html?upgrade=pro, so the person creates an
 // account (or signs in) BEFORE checkout — the payment webhook matches by email.
 // Any upgrade value (old links said "team") routes to Pro.
 (function readUpgradeParam() {
-  const up = new URLSearchParams(location.search).get("upgrade");
-  if (up) {
-    state.pendingUpgrade = true;
-    history.replaceState(null, "", location.pathname);
-  }
+  if (params.get("upgrade")) state.pendingUpgrade = true;
+  if (location.search || resetToken) history.replaceState(null, "", location.pathname);
 })();
 
 // Fetch the real plan limits so the upgrade screen states true numbers.
@@ -601,37 +626,72 @@ function renderPlan() {
 }
 
 // ── auth ──
+// "forgot" asks for an email address; "reset" is where the emailed link lands.
+const AUTH_MODES = {
+  login: { title: "Sign in to ScopeFit", button: "Sign in", ask: "New here?", other: "Create a free account", to: "signup" },
+  signup: { title: "Create your free account", button: "Create account", ask: "Already have an account?", other: "Sign in", to: "login" },
+  forgot: { title: "Reset your password", button: "Send reset link", ask: "Remembered it?", other: "Sign in", to: "login",
+    sub: "Enter your account's email and we'll send you a link to choose a new password." },
+  reset: { title: "Choose a new password", button: "Save new password", ask: "Link not working?", other: "Request a new one", to: "forgot",
+    sub: "You'll be signed in here and signed out everywhere else." },
+};
 function setAuthMode(mode) {
+  const m = AUTH_MODES[mode];
   state.authMode = mode;
-  const signup = mode === "signup";
-  $("auth-title").textContent = signup ? "Create your free account" : "Sign in to ScopeFit";
-  $("auth-submit").textContent = signup ? "Create account" : "Sign in";
-  $("auth-toggle").innerHTML = signup
-    ? 'Already have an account? <button id="auth-switch">Sign in</button>'
-    : 'New here? <button id="auth-switch">Create a free account</button>';
-  $("auth-switch").addEventListener("click", () => setAuthMode(signup ? "login" : "signup"));
-  $("auth-password").setAttribute("autocomplete", signup ? "new-password" : "current-password");
+  $("auth-title").textContent = m.title;
+  $("auth-sub").textContent = m.sub || "Your drafts, marked up against the rules they'll be judged by.";
+  $("auth-submit").textContent = m.button;
+  $("auth-submit").disabled = false;
+  $("auth-toggle").innerHTML = m.ask + ' <button id="auth-switch">' + m.other + "</button>";
+  $("auth-switch").addEventListener("click", () => setAuthMode(m.to));
+  $("auth-email-field").classList.toggle("hidden", mode === "reset");
+  $("auth-password-field").classList.toggle("hidden", mode === "forgot");
+  $("auth-forgot-line").classList.toggle("hidden", mode !== "login");
+  $("auth-note").classList.toggle("hidden", mode === "forgot" || mode === "reset");
+  $("auth-password-label").textContent = mode === "reset" ? "New password" : "Password";
+  $("auth-password").setAttribute("autocomplete", mode === "login" ? "current-password" : "new-password");
+  $("auth-password").value = "";
   clearError("auth-error");
+  hide("auth-info");
+}
+
+async function sendResetLink() {
+  clearError("auth-error");
+  const email = $("auth-email").value.trim();
+  if (!email) return showError("auth-error", "Enter the email address you signed up with.");
+  setLoading(true, "Sending your reset link…");
+  try {
+    await api("/auth/forgot", { method: "POST", body: JSON.stringify({ email }) });
+    $("auth-info").textContent = "If " + email + " has a ScopeFit account, a reset link is on its way. It works for one hour. Check your spam folder if you don't see it.";
+    show("auth-info");
+    $("auth-submit").disabled = true;
+  } catch (e) {
+    showError("auth-error", e.message);
+  } finally {
+    setLoading(false);
+  }
 }
 
 async function doAuth() {
+  const mode = state.authMode;
+  if (mode === "forgot") return sendResetLink();
   clearError("auth-error");
   const email = $("auth-email").value.trim();
   const password = $("auth-password").value;
-  if (!email || !password) return showError("auth-error", "Enter your email and password.");
-  if (state.authMode === "signup" && password.length < 8)
+  if (mode !== "reset" && (!email || !password)) return showError("auth-error", "Enter your email and password.");
+  if (mode !== "login" && password.length < 8)
     return showError("auth-error", "Use a password of at least 8 characters.");
-  setLoading(true, state.authMode === "signup" ? "Creating your account…" : "Signing you in…");
+  setLoading(true, { login: "Signing you in…", signup: "Creating your account…", reset: "Saving your new password…" }[mode]);
   try {
-    const data = await api("/auth/" + state.authMode, {
+    const data = await api("/auth/" + mode, {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(mode === "reset" ? { token: resetToken, password } : { email, password, source: visitSource }),
     });
     state.token = data.token;
     state.plan = data.plan;
-    state.email = email;
+    state.email = data.email || email;
     localStorage.setItem("sf_token", data.token);
-    localStorage.setItem("sf_email", email);
+    localStorage.setItem("sf_email", state.email);
     renderPlan();
     show("signout-btn");
     refreshMe();
@@ -1032,7 +1092,12 @@ function openUpgrade(from, reason) {
 // ── wire up ──
 $("auth-submit").addEventListener("click", doAuth);
 $("auth-password").addEventListener("keydown", (e) => { if (e.key === "Enter") doAuth(); });
-$("auth-email").addEventListener("keydown", (e) => { if (e.key === "Enter") $("auth-password").focus(); });
+$("auth-email").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  state.authMode === "forgot" ? doAuth() : $("auth-password").focus();
+});
+$("auth-forgot").addEventListener("click", () => setAuthMode("forgot"));
+$("upgrade-cta").addEventListener("click", () => count("upgrade_click"));
 $("signout-btn").addEventListener("click", signOut);
 $("extract-btn").addEventListener("click", extract);
 $("back-to-guide").addEventListener("click", () => goto("guide-screen"));
@@ -1060,6 +1125,10 @@ setAuthMode("login");
 
 // ── boot: restore session ──
 (async function boot() {
+  if (resetToken) {
+    setAuthMode("reset");
+    return goto("auth-screen");
+  }
   const token = localStorage.getItem("sf_token");
   if (!token) {
     if (state.pendingUpgrade) {

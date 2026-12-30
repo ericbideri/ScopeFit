@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>ScopeFit stats</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+<style>
+  :root{--ink:#16130E;--paper:#FBF9F4;--red:#D6314A;--slate:#5C5646;--line:#E4DFD3}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:"Inter",system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5;padding:36px 20px 70px}
+  main{max-width:860px;margin:0 auto}
+  h1,h2{font-family:"Fraunces",serif;font-weight:600;letter-spacing:-.01em}
+  h1{font-size:30px} h2{font-size:20px;margin:38px 0 10px}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  select{font:inherit;padding:8px 10px;border:1px solid var(--slate);border-radius:8px;background:#fff;color:var(--ink)}
+  :focus-visible{outline:2px solid var(--red);outline-offset:2px}
+  p{color:var(--slate);max-width:62ch} a{color:var(--ink)}
+  #msg{margin-top:22px;font-size:16px}
+  .scroll{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;padding-left:0}
+  thead th{color:var(--slate);font-weight:600;font-size:13px}
+  #funnel td:nth-child(2){font-weight:600;font-size:18px}
+  .note{font-size:13.5px;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>ScopeFit stats</h1>
+    <label id="range" hidden>Period
+      <select id="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+    </label>
+  </div>
+  <p id="msg" role="status">Loading…</p>
+  <div id="report" hidden>
+    <h2>From visit to customer</h2>
+    <div class="scroll"><table id="funnel"><thead><tr><th scope="col">Step</th><th scope="col">Count</th><th scope="col">Of the step before</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="alltime"></p>
+    <h2>Where people come from</h2>
+    <div class="scroll"><table id="sources"><thead><tr><th scope="col">Source</th><th scope="col">Landing visits</th><th scope="col">App visits</th><th scope="col">Sign-ups</th><th scope="col">Upgrade clicks</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">To label a link you share, add <b>?utm_source=name</b> to it, for example scopefitai.live/?utm_source=newsletter.</p>
+    <h2>Day by day</h2>
+    <div class="scroll"><table id="daily"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Landing visits</th><th scope="col">App visits</th><th scope="col">Sign-ups</th><th scope="col">Drafts scored</th><th scope="col">Upgrade clicks</th><th scope="col">Chrome clicks</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">These are visits, not unique people: someone who comes back twice counts twice. Your own visits count too. Sign-ups from the Chrome extension appear as "direct".</p>
+  </div>
+</main>
+<script>
+const API = "https://scopefit-production.up.railway.app";
+const $ = (id) => document.getElementById(id);
+function fill(id, rows) {
+  const body = $(id).querySelector("tbody");
+  body.textContent = "";
+  for (const cells of rows) {
+    const tr = body.insertRow();
+    for (const c of cells) tr.insertCell().textContent = c;
+  }
+}
+function fail(text, link) {
+  $("report").hidden = true;
+  $("msg").hidden = false;
+  $("msg").textContent = text + " ";
+  if (link) {
+    const a = document.createElement("a");
+    a.href = "app.html"; a.textContent = "Open the app to sign in";
+    $("msg").append(a);
+  }
+}
+async function load() {
+  let token = null;
+  try { token = localStorage.getItem("sf_token"); } catch {}
+  if (!token) return fail("Sign in with the owner account first, then come back to this page.", true);
+  let res, d;
+  try {
+    res = await fetch(API + "/admin/stats?days=" + $("days").value, { headers: { Authorization: "Bearer " + token } });
+    d = await res.json();
+  } catch { return fail("Can't reach ScopeFit right now. Reload to try again."); }
+  if (!res.ok) return fail(d.error || "Something went wrong.", true);
+  const t = d.totals;
+  const steps = [["Visited the landing page", t.landing_visit], ["Opened the app", t.app_visit], ["Created an account", t.signup],
+    ["Scored at least one draft", t.activated], ["Clicked upgrade", t.upgrade_click]];
+  fill("funnel", steps.map(([name, n], i) => [name, n, i && n <= steps[i - 1][1] && steps[i - 1][1] ? Math.round((100 * n) / steps[i - 1][1]) + "%" : ""]));
+  $("alltime").textContent = "All time: " + d.all_time.accounts + " accounts, " + d.all_time.paying_now + " on a paid plan now.";
+  fill("sources", d.sources.length ? d.sources.map((s) => [s.source, s.landing_visit, s.app_visit, s.signup, s.upgrade_click]) : [["Nothing counted yet", "", "", "", ""]]);
+  fill("daily", d.daily.map((x) => [x.day, x.landing_visit, x.app_visit, x.signup, x.drafts_scored, x.upgrade_click, x.chrome_click]));
+  $("msg").hidden = true; $("report").hidden = false; $("range").hidden = false;
+}
+$("days").addEventListener("change", load);
+load();
+</script>
+</body>
+</html>

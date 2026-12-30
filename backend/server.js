@@ -12,6 +12,8 @@ const auth = require("./auth");
 const { extractRubric, scoreDraft } = require("./claude");
 const { reconcile } = require("./scoring");
 const ingest = require("./ingest");
+const stats = require("./stats");
+const reset = require("./reset");
 
 const app = express();
 
@@ -47,6 +49,7 @@ app.post("/auth/signup", (req, res) => {
   if (auth.findUserByEmail(email))
     return res.status(409).json({ error: "An account with that email already exists." });
   const user = auth.createUser(email, password);
+  stats.safeRecord("signup", req.body.source);
   res.json({ token: auth.signToken(user), plan: user.plan, can_export: auth.planConfig(user.plan).can_export });
 });
 
@@ -62,6 +65,9 @@ app.get("/auth/me", auth.requireAuth, (req, res) => {
   const q = auth.checkQuota(req.user);
   res.json({ email: req.user.email, plan: req.user.plan, usage: q });
 });
+
+reset.register(app); // POST /auth/forgot and /auth/reset
+stats.register(app); // POST /count and GET /admin/stats
 
 // ─────────────── EXTRACT ───────────────
 // Accepts one of: { url }, { text }, or { fileBase64, mimetype, filename }.
@@ -187,10 +193,10 @@ app.post("/score", auth.requireAuth, async (req, res) => {
 });
 
 // ─────────────── METRICS (simple, for you) ───────────────
-// Visit /metrics in a browser while signed in via a token, or check the DB directly.
+// Owner only (see ADMIN_EMAIL in stats.js).
 // Shows total scores, cache hits, and average re-scores per rubric — the number that
 // tells you whether diff-based scoring (Option 2) is worth building.
-app.get("/metrics", auth.requireAuth, (req, res) => {
+app.get("/metrics", auth.requireAuth, stats.requireAdmin, (req, res) => {
   const total = db.prepare("SELECT COUNT(*) c FROM score_events").get().c;
   const hits = db.prepare("SELECT COUNT(*) c FROM score_events WHERE cache_hit = 1").get().c;
   const byRubric = db

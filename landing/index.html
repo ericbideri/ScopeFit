@@ -335,5 +335,30 @@
   </div>
 </footer>
 
+<script>
+  // Anonymous daily visit counts: no cookies, nothing stored on the device, and
+  // skipped for anyone whose browser asks sites not to track.
+  (function () {
+    var tagged = new URLSearchParams(location.search).get("utm_source");
+    var host = "";
+    try { host = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+    var own = host === location.hostname;
+    var source = tagged || (host && !own ? host : "direct");
+    // Pass the source to the app, so sign-ups can be matched to where people came from.
+    if (source !== "direct")
+      document.querySelectorAll('a[href^="app"]').forEach(function (a) {
+        a.href += (a.href.indexOf("?") > -1 ? "&" : "?") + "src=" + encodeURIComponent(source);
+      });
+    if (navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+    function count(event) {
+      try { navigator.sendBeacon("https://scopefit-production.up.railway.app/count?event=" + event + "&source=" + encodeURIComponent(source)); } catch (e) {}
+    }
+    var nav = performance.getEntriesByType("navigation")[0];
+    if (!own && !(nav && nav.type !== "navigate")) count("landing_visit");
+    document.querySelectorAll('a[href*="chromewebstore.google.com"]').forEach(function (a) {
+      a.addEventListener("click", function () { count("chrome_click"); });
+    });
+  })();
+</script>
 </body>
 </html>
